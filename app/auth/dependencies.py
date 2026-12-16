@@ -45,3 +45,18 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
         )
 
     return user
+
+
+def is_admin(user: dict) -> bool:
+    configured_admins = {
+        email.strip().lower()
+        for email in os.getenv("ADMIN_EMAILS", "").split(",")
+        if email.strip()
+    }
+    return user.get("role") == "admin" or user.get("email", "").lower() in configured_admins
+
+
+def get_current_admin(current_user=Depends(get_current_user)):
+    if not is_admin(current_user):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return current_user

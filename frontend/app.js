@@ -12,6 +12,7 @@ const nameField = document.querySelector("#name-field");
 const nameInput = document.querySelector("#name");
 const authModeToggle = document.querySelector("#auth-mode-toggle");
 const authSubmitLabel = document.querySelector("#auth-submit-label");
+const loginRoleInputs = [...document.querySelectorAll('input[name="login-role"]')];
 const sessionTitle = document.querySelector("#session-title");
 const roleBadge = document.querySelector("#role-badge");
 const adminNav = document.querySelector("#admin-nav");
@@ -28,6 +29,7 @@ const pdfFileName = document.querySelector("#pdf-file-name");
 const uploadStatus = document.querySelector("#upload-status");
 
 let authMode = "login";
+let selectedLoginRole = "user";
 
 function setAuthMode(mode) {
   authMode = mode;
@@ -36,6 +38,13 @@ function setAuthMode(mode) {
   nameInput.required = isSignup;
   authSubmitLabel.textContent = isSignup ? "Create account" : "Sign in";
   authModeToggle.textContent = isSignup ? "Already have an account? Sign in" : "Need an account? Sign up";
+}
+
+function setLoginRole(role) {
+  selectedLoginRole = role;
+  loginRoleInputs.forEach((input) => {
+    input.closest(".role-card").classList.toggle("active", input.value === role);
+  });
 }
 
 function setPanel(panelId) {
@@ -117,15 +126,17 @@ function escapeHtml(value) {
 async function loadWorkspace() {
   state.chats = [];
   state.activeChatId = null;
-  sessionTitle.textContent = `${state.user.name || "User"}'s console`;
-  roleBadge.textContent = "User";
-  adminNav.classList.add("hidden");
+  const isAdmin = state.user.role === "admin";
+  sessionTitle.textContent = `${state.user.name || "User"}'s ${isAdmin ? "admin" : "user"} console`;
+  roleBadge.textContent = isAdmin ? "Admin" : "User";
+  adminNav.classList.toggle("hidden", !isAdmin);
   setPanel("chat-panel");
   renderHistory();
   renderMessages();
 }
 
 authModeToggle.addEventListener("click", () => setAuthMode(authMode === "login" ? "signup" : "login"));
+loginRoleInputs.forEach((input) => input.addEventListener("change", () => setLoginRole(input.value)));
 
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -143,10 +154,14 @@ loginForm.addEventListener("submit", async (event) => {
       return;
     }
     const result = await window.ragApi.login({ email, password });
+    if (selectedLoginRole === "admin" && result.user.role !== "admin") {
+      throw new Error("This account does not have admin access.");
+    }
     state.user = result.user;
     state.token = result.token;
     localStorage.setItem("rag_access_token", result.token);
     localStorage.setItem("rag_user_name", result.user.name || "User");
+    localStorage.setItem("rag_user_role", result.user.role || "user");
     loginView.classList.add("hidden");
     workspaceView.classList.remove("hidden");
     await loadWorkspace();
@@ -175,6 +190,7 @@ logoutBtn.addEventListener("click", () => {
   state.token = null;
   localStorage.removeItem("rag_access_token");
   localStorage.removeItem("rag_user_name");
+  localStorage.removeItem("rag_user_role");
   state.activeChatId = null;
   workspaceView.classList.add("hidden");
   loginView.classList.remove("hidden");
@@ -218,7 +234,10 @@ chatForm.addEventListener("submit", async (event) => {
 if (state.token) {
   loginView.classList.add("hidden");
   workspaceView.classList.remove("hidden");
-  state.user = { name: localStorage.getItem("rag_user_name") || "User" };
+  state.user = {
+    name: localStorage.getItem("rag_user_name") || "User",
+    role: localStorage.getItem("rag_user_role") || "user",
+  };
   loadWorkspace();
 }
 
@@ -228,6 +247,7 @@ textUploadForm.addEventListener("submit", async (event) => {
 
   try {
     const result = await window.ragApi.uploadText({
+      token: state.token,
       title: document.querySelector("#text-title").value.trim(),
       text: document.querySelector("#raw-text").value.trim(),
     });
@@ -250,7 +270,7 @@ pdfUploadForm.addEventListener("submit", async (event) => {
   uploadStatus.textContent = "Uploading PDF for scraping...";
 
   try {
-    const result = await window.ragApi.uploadPdf(file);
+    const result = await window.ragApi.uploadPdf({ token: state.token, file });
     uploadStatus.textContent = `PDF upload ${result.status}: ${result.fileName || file.name}.`;
     pdfUploadForm.reset();
     pdfFileName.textContent = "No file selected";

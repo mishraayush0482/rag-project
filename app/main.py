@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from app.auth.routes import router as auth_router
 from app.chat.routes import router as chat_router
+from app.knowledge.routes import router as knowledge_router
 
 import os
 
@@ -84,6 +85,8 @@ app.include_router(whatsapp_router)
 app.include_router(auth_router)
 
 app.include_router(chat_router)
+
+app.include_router(knowledge_router)
 
 # Health check route
 @app.get("/")

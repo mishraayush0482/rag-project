@@ -22,6 +22,18 @@
         </div>
 
         <form id="login-form" class="login-panel">
+          <fieldset class="role-switch" aria-label="Choose sign-in type">
+            <label class="role-card active">
+              <input type="radio" name="login-role" value="user" checked />
+              <span class="role-icon" aria-hidden="true">U</span>
+              <span><strong>User</strong><small>Ask questions from the knowledge base</small></span>
+            </label>
+            <label class="role-card">
+              <input type="radio" name="login-role" value="admin" />
+              <span class="role-icon" aria-hidden="true">A</span>
+              <span><strong>Admin</strong><small>Chat and manage knowledge uploads</small></span>
+            </label>
+          </fieldset>
           <label id="name-field" class="field hidden">
             <span>Name</span>
             <input id="name" type="text" autocomplete="name" />

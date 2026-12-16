@@ -68,7 +68,7 @@
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
-      return { token: result.access_token, user: { name: result.name, email } };
+      return { token: result.access_token, user: { name: result.name, email, role: result.role } };
     },
 
     async ask({ token, query }) {
@@ -80,21 +80,23 @@
       return result.answer;
     },
 
-    async uploadText({ title, text }) {
+    async uploadText({ token, title, text }) {
       const result = await request("/knowledge/text", {
         method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
         body: JSON.stringify({ title, text }),
       });
 
       return result || { status: "queued", chunks: Math.max(1, Math.ceil(text.length / 900)) };
     },
 
-    async uploadPdf(file) {
+    async uploadPdf({ token, file }) {
       const formData = new FormData();
       formData.append("file", file);
 
       const result = await request("/knowledge/pdf", {
         method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
         body: formData,
       });
 

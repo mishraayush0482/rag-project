@@ -4,11 +4,12 @@ from datetime import datetime
 from langchain_community.vectorstores import FAISS
 from langchain.memory import ConversationBufferMemory
 from langchain.prompts import PromptTemplate
-from langchain.schema import HumanMessage, AIMessage
+from langchain.schema import HumanMessage, AIMessage, Document
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_openai import ChatOpenAI
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from app.database import chat_history_collection
+from app.database import chat_history_collection, knowledge_collection
 from app.services.translation_service import TranslationService
 from app.config import settings
 from app.utils.loggers import logger
@@ -25,6 +26,7 @@ class RAGService:
         self.retriever = None
 
         self.user_memories = {}
+        self.embeddings = None
 
     # ==========================================================
     # Load Previous Chats
@@ -65,22 +67,16 @@ class RAGService:
 
             logger.info("🚀 Initializing RAG...")
 
-            embeddings = HuggingFaceEmbeddings(
+            self.embeddings = HuggingFaceEmbeddings(
                 model_name="sentence-transformers/all-MiniLM-L6-v2"
             )
 
             self.vector_store = FAISS.load_local(
-                "faiss_index", embeddings, allow_dangerous_deserialization=True
+                "faiss_index", self.embeddings, allow_dangerous_deserialization=True
             )
 
-            self.retriever = self.vector_store.as_retriever(
-                search_type="mmr",
-                search_kwargs={
-                    "k": 8,
-                    "fetch_k": 20,
-                    "lambda_mult": 0.6
-                }
-            )
+            self._configure_retriever()
+            self._load_uploaded_knowledge()
 
             logger.info("✅ FAISS Loaded")
 
@@ -99,6 +95,46 @@ class RAGService:
 
             self.llm = None
             self.retriever = None
+
+    def _configure_retriever(self):
+        self.retriever = self.vector_store.as_retriever(
+            search_type="mmr",
+            search_kwargs={"k": 8, "fetch_k": 20, "lambda_mult": 0.6},
+        )
+
+    def _load_uploaded_knowledge(self):
+        """Restore admin uploads from MongoDB after a Render restart."""
+        uploads = list(knowledge_collection.find({}, {"content": 1, "title": 1, "source_type": 1}))
+        documents = []
+        for upload in uploads:
+            if upload.get("content"):
+                documents.extend(self._documents_for_upload(
+                    upload["content"], upload.get("title", "Admin upload"), upload.get("source_type", "upload")
+                ))
+        if documents:
+            self.vector_store.add_documents(documents)
+            self._configure_retriever()
+            logger.info(f"✅ Loaded {len(documents)} admin knowledge uploads")
+
+    def _documents_for_upload(self, content: str, title: str, source_type: str):
+        splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=100)
+        return splitter.split_documents([
+            Document(page_content=content, metadata={"title": title, "source": source_type})
+        ])
+
+    def add_knowledge(self, title: str, content: str, source_type: str, uploaded_by: str):
+        if not self.vector_store:
+            raise RuntimeError("RAG index is not ready")
+        knowledge_collection.insert_one({
+            "title": title,
+            "content": content,
+            "source_type": source_type,
+            "uploaded_by": uploaded_by,
+            "created_at": datetime.utcnow(),
+        })
+        self.vector_store.add_documents(self._documents_for_upload(content, title, source_type))
+        self._configure_retriever()
+        return len(content)
     # ==========================================================
     # Retrieve Context
     # ==========================================================
