@@ -196,6 +196,14 @@ logoutBtn.addEventListener("click", () => {
   loginView.classList.remove("hidden");
 });
 
+// Enter sends the message. Shift+Enter remains available for multi-line questions.
+queryInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    chatForm.requestSubmit();
+  }
+});
+
 chatForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const query = queryInput.value.trim();
